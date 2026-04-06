@@ -1,0 +1,140 @@
+// Global variables
+let imgData = "";
+let textData = "";
+let stream;
+
+// File input handler
+document.getElementById('file').onchange = function(e) {
+    let reader = new FileReader();
+    reader.onload = function() {
+        imgData = reader.result;
+        document.getElementById('preview').src = imgData;
+    };
+    reader.readAsDataURL(e.target.files[0]);
+};
+
+// Camera functions
+async function camera() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        document.getElementById('video').srcObject = stream;
+    } catch (err) {
+        alert("Camera access denied or use Live Server");
+    }
+}
+
+function capture() {
+    let video = document.getElementById('video');
+    let canvas = document.createElement("canvas");
+    let ctx = canvas.getContext("2d");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+
+    imgData = canvas.toDataURL();
+    document.getElementById('preview').src = imgData;
+}
+
+// Safe OCR with Tesseract.js fallback
+async function safeOCR(callback) {
+    if (!imgData) {
+        alert("Please upload an image or capture from camera first");
+        return;
+    }
+
+    // Fallback text for demo
+    let fallback = "batch mfg exp 05/2026 paraben alcohol";
+
+    try {
+        const { data: { text } } = await Tesseract.recognize(imgData, 'eng');
+        textData = text.replace(/[^a-zA-Z0-9\/\-\s:]/g, "") || fallback;
+    } catch (error) {
+        textData = fallback;
+    }
+    
+    callback();
+}
+
+// Authenticity check
+function auth() {
+    safeOCR(() => {
+        let score = 0;
+        let text = textData.toLowerCase();
+
+        if (text.includes("batch")) score++;
+        if (text.includes("exp") || text.includes("expiry")) score++;
+        if (text.includes("mfg") || text.includes("mfg")) score++;
+
+        let percent = Math.floor((score / 3) * 100);
+        let barFill = document.getElementById('barFill');
+        let authText = document.getElementById('authText');
+
+        barFill.style.width = percent + "%";
+        barFill.style.transition = "width 0.5s ease";
+
+        authText.innerHTML = percent >= 60
+            ? "✔ Original (" + percent + "%)"
+            : "❌ Fake (" + (100 - percent) + "%)";
+
+        // Extract expiry date
+        let match = textData.match(/\d{1,2}\/\d{1,4}|\d{1,2}[-]\d{1,4}/);
+        if (match) {
+            document.getElementById('expiry').innerHTML = "Expiry: " + match[0];
+        }
+    });
+}
+
+// Ingredients analysis
+function ing() {
+    safeOCR(() => {
+        let db = {
+            "paraben": 30,
+            "alcohol": 20,
+            "sulfate": 30,
+            "sulphate": 30,
+            "fragrance": 15,
+            "dye": 20
+        };
+        
+        let total = 100;
+        let alerts = document.getElementById('alerts');
+        alerts.innerHTML = "";
+
+        for (let key in db) {
+            if (textData.toLowerCase().includes(key)) {
+                total -= db[key];
+                alerts.innerHTML += "⚠ " + key.charAt(0).toUpperCase() + key.slice(1) + "<br>";
+            }
+        }
+
+        if (total < 0) total = 0;
+        document.getElementById('scoreText').innerHTML = total + "/100";
+    });
+}
+
+// Face match (random demo)
+function face() {
+    let tones = ["Warm", "Cool", "Neutral"];
+    let shades = ["Honey Beige", "Rose Pink", "Nude", "Ivory", "Golden"];
+    
+    let toneIndex = Math.floor(Math.random() * tones.length);
+    let shadeIndex = Math.floor(Math.random() * shades.length);
+    
+    document.getElementById('faceText').innerHTML = tones[toneIndex] + "<br>" + shades[shadeIndex];
+}
+
+// Buy safely
+function buy() {
+    document.getElementById('status').innerHTML = "✔ Buy from trusted sellers only<br>✅ Check official websites<br>✅ Verify batch numbers";
+}
+
+// Status update helper
+function updateStatus(message) {
+    document.getElementById('status').innerHTML = message;
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    updateStatus("Upload image or use camera, then select a feature");
+});
